@@ -1,6 +1,6 @@
 # OpenWebUI + LiteLLM → Apertus-70B
 
-OpenWebUI served locally, with LiteLLM as an OpenAI-compatible proxy routing to the [Apertus-70B SageMaker endpoint](../infra/apertus-70b-infra/) via a thin adapter service.
+OpenWebUI served locally, with LiteLLM as an OpenAI-compatible proxy routing to the [Apertus-70B SageMaker endpoint](https://github.com/hueper/apertus-70b-infra) via a thin adapter service.
 
 ```
 Browser → OpenWebUI :3001 → LiteLLM :4000 → adapter :8080 → SageMaker (vLLM) → Apertus-70B-Instruct-2509
