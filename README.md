@@ -1,10 +1,12 @@
 # OpenWebUI + LiteLLM → Apertus-70B
 
-OpenWebUI served locally, with LiteLLM as an OpenAI-compatible proxy routing to the [Apertus-70B SageMaker endpoint](../infra/apertus-70b-infra/).
+OpenWebUI served locally, with LiteLLM as an OpenAI-compatible proxy routing to the [Apertus-70B SageMaker endpoint](../infra/apertus-70b-infra/) via a thin adapter service.
 
 ```
-Browser → OpenWebUI :3001 → LiteLLM :4000 → SageMaker (vLLM) → Apertus-70B-Instruct-2509
+Browser → OpenWebUI :3001 → LiteLLM :4000 → adapter :8080 → SageMaker (vLLM) → Apertus-70B-Instruct-2509
 ```
+
+The adapter (`adapter/`) handles AWS SigV4 signing and correct SSE conversion. LiteLLM's built-in sagemaker provider has a streaming bug where it receives the model response but emits only an empty finish chunk — the adapter fixes this by owning the SageMaker call and building the SSE stream directly.
 
 ## Prerequisites
 
@@ -33,14 +35,13 @@ Open `http://localhost:3001`, create an account, select **apertus-70b** from the
 
 ## What it looks like
 
-LiteLLM startup and a proxied request:
+A request flowing through the full stack:
 
 ```
-litellm  | LiteLLM: Proxy initialized with Config, Set models: ['apertus-70b']
-litellm  | POST /v1/chat/completions - model: apertus-70b
-litellm  | LiteLLM Router: selected deployment: sagemaker/apertus-llm-apertus-endpoint
-litellm  | POST Request Sent from LiteLLM: POST https://runtime.sagemaker.us-east-1.amazonaws.com/endpoints/apertus-llm-apertus-endpoint/invocations
-litellm  | 200 - model=apertus-70b, response_time=4.21s
+adapter-1   | INFO:     172.26.0.2:54321 - "POST /v1/chat/completions HTTP/1.1" 200 OK
+litellm-1   | LiteLLM Router: selected deployment: openai/apertus-70b
+litellm-1   | POST Request Sent from LiteLLM: POST http://adapter:8080/v1/chat/completions
+litellm-1   | INFO: 172.26.0.3:44990 - "POST /v1/chat/completions HTTP/1.1" 200 OK
 ```
 
 ![OpenWebUI with Apertus-70B](docs/screenshot.png)
@@ -56,15 +57,6 @@ aws lambda invoke \
   --payload '{}' response.json
 ```
 
-## Troubleshooting
+## Notes
 
-**Streaming broken with `sagemaker` provider:** Switch to the `openai` provider pointing directly at the SageMaker endpoint URL — vLLM exposes `/v1` natively. Replace `litellm/config.yaml`:
-
-```yaml
-model_list:
-  - model_name: apertus-70b
-    litellm_params:
-      model: openai/apertus-70b
-      api_base: https://runtime.sagemaker.us-east-1.amazonaws.com/endpoints/apertus-llm-apertus-endpoint/invocations
-      api_key: ignored
-```
+The adapter replaces LiteLLM's built-in `sagemaker` provider. LiteLLM remains in the stack as the routing and management layer; the adapter handles the SageMaker-specific concerns (AWS signing, response format translation). This separation means swapping in a different backend (e.g. a local Ollama model) only requires a config change in `litellm/config.yaml`.
