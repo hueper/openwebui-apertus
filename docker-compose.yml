@@ -1,15 +1,23 @@
 services:
-  litellm:
-    image: ghcr.io/berriai/litellm:main-latest
-    volumes:
-      - ./litellm/config.yaml:/app/config.yaml
-    command: ["--config", "/app/config.yaml", "--port", "4000", "--detailed_debug"]
+  adapter:
+    build: ./adapter
     environment:
       - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
       - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
       - AWS_REGION=${AWS_REGION:-us-east-1}
+      - ENDPOINT_NAME=apertus-llm-apertus-endpoint
+    ports:
+      - "8082:8080"
+
+  litellm:
+    image: ghcr.io/berriai/litellm:main-latest
+    volumes:
+      - ./litellm/config.yaml:/app/config.yaml
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
     ports:
       - "4000:4000"
+    depends_on:
+      - adapter
 
   openwebui:
     image: ghcr.io/open-webui/open-webui:main
